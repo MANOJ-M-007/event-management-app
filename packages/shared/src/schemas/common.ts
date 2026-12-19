@@ -19,5 +19,6 @@ export const TimezoneSchema = z.string().refine(isValidTimeZone, 'Choose a valid
  * event's `timezone` by the API, which converts it to UTC.
  */
 export const LocalDateTimeSchema = z
-  .string()
+  .string({ error: 'Choose a date and time' })
+  .min(1, 'Choose a date and time')
   .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Use the format YYYY-MM-DDTHH:mm');

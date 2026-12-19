@@ -1,0 +1,87 @@
+// Database schema. Tables and columns use snake_case in PostgreSQL (@map / @@map),
+// while the TypeScript client keeps camelCase names.
+//
+// Two rules Prisma cannot express here live as raw SQL in the init migration:
+//   1. registrations_one_active_per_user_event: partial unique index so an attendee can hold
+//      only ONE active registration per event (canceled ones don't count, so re-registering works).
+//   2. events_capacity_positive: CHECK (capacity > 0).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ORGANIZER
+  ATTENDEE
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELED
+}
+
+enum RegistrationStatus {
+  ACTIVE
+  CANCELED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash")
+  role         Role
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  events        Event[]
+  registrations Registration[]
+
+  @@map("users")
+}
+
+model Event {
+  id          String      @id @default(uuid()) @db.Uuid
+  organizerId String      @map("organizer_id") @db.Uuid
+  title       String      @db.VarChar(200)
+  description String
+  // Stored in UTC. `timezone` (IANA name, e.g. "Asia/Kolkata") is how the organizer entered it
+  // and how it is displayed.
+  startsAt    DateTime    @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime?   @map("ends_at") @db.Timestamptz(3)
+  timezone    String      @db.VarChar(64)
+  venue       String      @db.VarChar(300)
+  capacity    Int
+  status      EventStatus @default(DRAFT)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organizer     User           @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  registrations Registration[]
+
+  @@index([status, startsAt])
+  @@index([organizerId])
+  @@map("events")
+}
+
+model Registration {
+  id         String             @id @default(uuid()) @db.Uuid
+  eventId    String             @map("event_id") @db.Uuid
+  userId     String             @map("user_id") @db.Uuid
+  status     RegistrationStatus @default(ACTIVE)
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  canceledAt DateTime?          @map("canceled_at") @db.Timestamptz(3)
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, status])
+  @@index([userId, status])
+  @@map("registrations")
+}

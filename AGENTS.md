@@ -23,21 +23,28 @@ The most important correctness rules (never weaken these):
 ```
 apps/
   api/                 Express + TypeScript backend
+    prisma/            schema.prisma, migrations/, seed.ts
     src/
       app.ts           Express app factory (middleware + routes)
       server.ts        Starts the HTTP server
-      routes/          HTTP layer: parse input, call a service, send a response
+      config/          env.ts: validates environment variables at startup
+      routes/          URL → middleware (auth, role, validation) → controller. No logic.
+      controllers/     Parse input with a shared Zod schema, call a service, send the response
       services/        Business rules + database access (ownership checks live here)
-      middleware/      auth, role checks, error handling
-    prisma/            Database schema, migrations, seed script
+      middleware/      authenticate, require-role, error-handler
+      lib/             prisma client, AppError, jwt, password
     test/              Integration tests (Vitest + Supertest, real PostgreSQL)
-  web/                 React + Vite frontend
+  web/                 React + Vite + Mantine frontend
     src/
+      router.tsx       All routes and route guards
+      api/             One typed fetch module per backend area (auth, events, …)
+      hooks/           TanStack Query hooks wrapping the api/ functions
+      context/         AuthContext (current user, login, logout)
       pages/           One component per route
-      components/      Reusable UI pieces
-      api/             Typed fetch helpers for the backend
+      components/      Reusable UI (layout, events, feedback states, auth guards)
+      lib/             Date formatting (Luxon), error-code → message mapping
 packages/
-  shared/              Zod schemas and types used by BOTH api and web
+  shared/              Zod schemas, types and error codes used by BOTH api and web
 .claude/
   settings.json        Claude Code hooks (guardrails)
   hooks/guard.js       Blocks unsafe agent actions
@@ -50,25 +57,37 @@ packages/
 
 Run everything from the repository root.
 
-| Task                          | Command                 |
-| ----------------------------- | ----------------------- |
-| Install dependencies          | `npm install`           |
-| Start the database (Docker)   | `docker compose up -d`  |
-| Start API and web in dev mode | `npm run dev`           |
-| Run all tests                 | `npm run test`          |
-| Lint                          | `npm run lint`          |
-| Format all files              | `npm run format`        |
-| Type check every package      | `npm run typecheck`     |
-| Scan for committed secrets    | `npm run secrets:check` |
-| Everything CI runs, in one go | `npm run check`         |
+| Task                          | Command                               |
+| ----------------------------- | ------------------------------------- |
+| Install dependencies          | `npm install`                         |
+| Start the database (Docker)   | `docker compose up -d`                |
+| Apply migrations + demo data  | `npm run db:setup`                    |
+| Create a new migration        | `npm run db:migrate -- --name <name>` |
+| Re-seed demo data             | `npm run db:seed`                     |
+| Start API and web in dev mode | `npm run dev`                         |
+| Run all tests                 | `npm run test`                        |
+| Lint                          | `npm run lint`                        |
+| Format all files              | `npm run format`                      |
+| Type check every package      | `npm run typecheck`                   |
+| Scan for committed secrets    | `npm run secrets:check`               |
+| Everything CI runs, in one go | `npm run check`                       |
 
 ## Coding conventions
 
 - **TypeScript strict mode** everywhere. No `any`; use `unknown` and narrow it.
 - **Validation:** every request body, query and path parameter is parsed with a Zod schema
-  from `packages/shared`. Never trust `req.body` directly.
-- **Layering:** routes stay thin. Business rules and database queries go in `services/`.
-  Routes must not import the Prisma client directly.
+  from `packages/shared`, inside the controller (`Schema.parse(req.body)`). A `ZodError` becomes a
+  400 with per-field messages in the error handler. Never use `req.body` unparsed.
+- **Async errors:** Express 5 forwards errors thrown in async handlers to the error handler, so
+  no try/catch or wrapper is needed in controllers.
+- **Times in the database:** every connection uses `timezone=UTC` (see `lib/prisma.ts`). Do not
+  remove it: without it, stored times shift by the server's UTC offset.
+- **Layering:** `routes → controllers → services`. Routes only wire middleware to a controller.
+  Controllers handle HTTP (status codes, cookies) and never touch the database. Services hold
+  business rules and are the only layer that imports the Prisma client.
+- **Frontend data:** every backend call is a typed function in `apps/web/src/api/` and is used
+  through a TanStack Query hook in `hooks/`. Components never call `fetch` directly.
+- **UI:** Mantine v7 components. Every data view handles loading, empty and error states.
 - **Errors:** throw `AppError(status, code, message)` from services. The error middleware turns
   it into `{ "error": { "code", "message", "fields?" } }`. The frontend shows messages by `code`.
 - **Ownership:** query organizer resources with both IDs, e.g.
@@ -81,6 +100,31 @@ Run everything from the repository root.
 - **Formatting:** Prettier decides. Don't hand-format.
 - **Naming:** files in `kebab-case.ts`, React components in `PascalCase.tsx`.
 
+## API
+
+All responses are JSON. Errors always look like
+`{ "error": { "code": "EVENT_FULL", "message": "…", "fields": { … } } }`.
+Status codes: 400 validation, 401 not signed in, 403 wrong role, 404 not found or not yours,
+409 business-rule conflict.
+
+| Method | Path                                  | Access            |
+| ------ | ------------------------------------- | ----------------- |
+| POST   | `/api/auth/signup`                    | Public            |
+| POST   | `/api/auth/login`                     | Public            |
+| POST   | `/api/auth/logout`                    | Signed in         |
+| GET    | `/api/auth/me`                        | Signed in         |
+| GET    | `/api/events`                         | Public            |
+| GET    | `/api/events/:id`                     | Public            |
+| POST   | `/api/events/:id/registrations`       | Attendee          |
+| GET    | `/api/me/registrations`               | Attendee          |
+| DELETE | `/api/me/registrations/:id`           | Attendee (owner)  |
+| GET    | `/api/organizer/events`               | Organizer         |
+| POST   | `/api/organizer/events`               | Organizer         |
+| GET    | `/api/organizer/events/:id`           | Organizer (owner) |
+| PATCH  | `/api/organizer/events/:id`           | Organizer (owner) |
+| POST   | `/api/organizer/events/:id/cancel`    | Organizer (owner) |
+| GET    | `/api/organizer/events/:id/attendees` | Organizer (owner) |
+
 ## Rules for AI agents
 
 1. **Read before you write.** Check the relevant skill in `.claude/skills/` before adding an
@@ -91,7 +135,10 @@ Run everything from the repository root.
    rules inline to silence an error, do not mark tests `.skip` to get green. Fix the cause.
 4. **Never touch secrets.** Do not read, create or edit `.env` files. Add new variables to
    `.env.example` with placeholder values and mention them in the README.
-5. **Never edit an existing migration.** Change `schema.prisma` and create a new migration.
+5. **Never edit a committed migration.** Change `schema.prisma` and create a new migration. You
+   may edit a migration only while it is new and uncommitted (to add raw SQL such as partial
+   indexes or CHECK constraints). New routers must be added to `routeTable` in
+   `apps/api/src/routes/index.ts`; public routes must also be added to `PUBLIC_ROUTES`.
 6. **Do not change CI workflows or the guardrail hook** unless the user explicitly asks.
 7. **Run `npm run check` before saying a task is done**, and report honestly if anything fails.
 8. **Keep changes small and focused.** One feature or fix per commit, with a clear message.
@@ -100,11 +147,11 @@ Run everything from the repository root.
 
 ## Guardrails (what enforces the rules above)
 
-| Guardrail                     | Where                      | Blocks                                                                                    |
-| ----------------------------- | -------------------------- | ----------------------------------------------------------------------------------------- |
-| Claude Code `PreToolUse` hook | `.claude/hooks/guard.js`   | `--no-verify`, force push, `rm -rf`, reading/editing `.env`, editing old migrations or CI |
-| Husky pre-commit              | `.husky/pre-commit`        | committing `.env` files, lint/format errors, secrets, type errors                         |
-| Husky pre-push                | `.husky/pre-push`          | pushing with failing tests                                                                |
-| ESLint rules                  | `eslint.config.js`         | `any`, unsafe raw SQL                                                                     |
-| Route-protection test         | `apps/api/test/` (planned) | any non-public route without the auth middleware                                          |
-| GitHub Actions CI             | `.github/workflows/ci.yml` | merging code that fails format, lint, types, secrets or tests                             |
+| Guardrail                     | Where                                    | Blocks                                                                                          |
+| ----------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Claude Code `PreToolUse` hook | `.claude/hooks/guard.js`                 | `--no-verify`, force push, `rm -rf`, reading/editing `.env`, editing committed migrations or CI |
+| Husky pre-commit              | `.husky/pre-commit`                      | committing `.env` files, lint/format errors, secrets, type errors                               |
+| Husky pre-push                | `.husky/pre-push`                        | pushing with failing tests                                                                      |
+| ESLint rules                  | `eslint.config.js`                       | `any`, unsafe raw SQL                                                                           |
+| Route-protection test         | `apps/api/test/route-protection.test.ts` | any non-public route without the auth middleware                                                |
+| GitHub Actions CI             | `.github/workflows/ci.yml`               | merging code that fails format, lint, types, secrets or tests                                   |

@@ -21,7 +21,10 @@
     "test": "npm run test --workspaces --if-present",
     "secrets:check": "secretlint \"**/*\"",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test",
-    "prepare": "husky"
+    "prepare": "husky",
+    "db:migrate": "npm run db:migrate --workspace @event-app/api",
+    "db:seed": "npm run db:seed --workspace @event-app/api",
+    "db:setup": "npm run db:deploy --workspace @event-app/api && npm run db:seed --workspace @event-app/api"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -36,5 +39,10 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0"
   },
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
+  }
 }

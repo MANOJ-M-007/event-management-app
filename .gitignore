@@ -11,3 +11,6 @@ coverage/
 
 # Local Claude Code settings (personal)
 .claude/settings.local.json
+
+# Generated Prisma client (rebuilt by `npm install` / `npm run db:generate`)
+apps/api/src/generated/

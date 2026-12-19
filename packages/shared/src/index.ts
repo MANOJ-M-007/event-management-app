@@ -1,3 +1,5 @@
-// Validation schemas and types shared by the API and the web app.
+// Validation schemas, types and error codes shared by the API and the web app.
 // Keeping them in one place means the frontend and backend enforce the same rules.
-export * from './roles.js';
+export * from './error-codes.js';
+export * from './schemas/roles.js';
+export * from './schemas/auth.js';

@@ -57,20 +57,21 @@ packages/
 
 Run everything from the repository root.
 
-| Task                          | Command                               |
-| ----------------------------- | ------------------------------------- |
-| Install dependencies          | `npm install`                         |
-| Start the database (Docker)   | `docker compose up -d`                |
-| Apply migrations + demo data  | `npm run db:setup`                    |
-| Create a new migration        | `npm run db:migrate -- --name <name>` |
-| Re-seed demo data             | `npm run db:seed`                     |
-| Start API and web in dev mode | `npm run dev`                         |
-| Run all tests                 | `npm run test`                        |
-| Lint                          | `npm run lint`                        |
-| Format all files              | `npm run format`                      |
-| Type check every package      | `npm run typecheck`                   |
-| Scan for committed secrets    | `npm run secrets:check`               |
-| Everything CI runs, in one go | `npm run check`                       |
+| Task                          | Command                                                |
+| ----------------------------- | ------------------------------------------------------ |
+| Install dependencies          | `npm install`                                          |
+| Start the database (Docker)   | `docker compose up -d`                                 |
+| Apply migrations + demo data  | `npm run db:setup`                                     |
+| Create a new migration        | `npm run db:migrate -- --name <name>`                  |
+| Re-seed demo data             | `npm run db:seed`                                      |
+| Start API and web in dev mode | `npm run dev`                                          |
+| Run all tests (API + web)     | `npm run test`                                         |
+| Race demo for the last place  | `npm run demo:race --workspace @event-app/api -- 30 3` |
+| Lint                          | `npm run lint`                                         |
+| Format all files              | `npm run format`                                       |
+| Type check every package      | `npm run typecheck`                                    |
+| Scan for committed secrets    | `npm run secrets:check`                                |
+| Everything CI runs, in one go | `npm run check`                                        |
 
 ## Coding conventions
 
@@ -127,8 +128,16 @@ Status codes: 400 validation, 401 not signed in, 403 wrong role, 404 not found o
 
 ## Rules for AI agents
 
-1. **Read before you write.** Check the relevant skill in `.claude/skills/` before adding an
-   endpoint, a migration, a page or tests, and follow it step by step.
+1. **Read before you write.** Check the relevant skill before starting, and follow it step by
+   step:
+
+   | Task                                | Skill                                                            |
+   | ----------------------------------- | ---------------------------------------------------------------- |
+   | Add or change an API endpoint       | [`add-api-endpoint`](.claude/skills/add-api-endpoint/SKILL.md)   |
+   | Write API tests (incl. concurrency) | [`write-api-tests`](.claude/skills/write-api-tests/SKILL.md)     |
+   | Change the database schema          | [`add-db-migration`](.claude/skills/add-db-migration/SKILL.md)   |
+   | Add or change a frontend page       | [`add-frontend-page`](.claude/skills/add-frontend-page/SKILL.md) |
+
 2. **Every new API route needs tests**: at least the success case, a validation failure,
    unauthenticated access (401), and, for organizer resources, another organizer's access (404).
 3. **Never bypass the guardrails.** Do not use `git commit --no-verify`, do not disable ESLint

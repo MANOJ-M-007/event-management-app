@@ -23,7 +23,7 @@ export default tseslint.config(
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
       '@typescript-eslint/no-explicit-any': 'error',
-      'no-console': ['warn', { allow: ['warn', 'error', 'info'] }],
+      'no-console': ['warn', { allow: ['warn', 'error', 'info', 'table'] }],
       eqeqeq: ['error', 'always'],
     },
   },
@@ -54,7 +54,12 @@ export default tseslint.config(
   },
   // Config files and repo scripts (including the Claude Code guard hook) run in Node.
   {
-    files: ['**/*.config.{js,ts,mjs}', '.claude/**/*.js', 'scripts/**/*.js'],
+    files: [
+      '**/*.config.{js,ts,mjs}',
+      '.claude/**/*.js',
+      'scripts/**/*.js',
+      'apps/api/scripts/**/*.ts',
+    ],
     languageOptions: { globals: globals.node },
   },
   prettier,

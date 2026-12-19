@@ -2,7 +2,9 @@
 // Claude Code PreToolUse guardrail.
 // Reads the pending tool call from stdin and blocks unsafe actions by exiting with code 2.
 // The message on stderr is shown to the agent so it can correct course.
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const input = JSON.parse(readFileSync(0, 'utf8'));
 const tool = input.tool_name;
@@ -37,13 +39,31 @@ if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit' || tool === 'Rea
   if (/(^|\/)\.env(\.[^/]*)?$/.test(path) && !path.endsWith('.env.example')) {
     block('agents must not read or edit .env files. Update .env.example instead.');
   }
+  // A migration may be edited only while it is brand new (not yet committed), e.g. to add raw
+  // SQL that Prisma's schema language cannot express. Once committed, it is history: other
+  // databases may already have applied it, so changes must go in a new migration.
   if (
-    (tool !== 'Read' && /prisma\/migrations\/.+\/migration\.sql$/.test(path)) ||
-    (tool !== 'Read' && /\.github\/workflows\//.test(path) && process.env.ALLOW_CI_EDIT !== '1')
+    tool !== 'Read' &&
+    /prisma\/migrations\/.+\/migration\.sql$/.test(path) &&
+    isTrackedByGit(path)
   ) {
-    block(
-      'existing migrations and CI workflows are protected. Create a new migration, or ask the user to change CI.',
-    );
+    block('committed migrations are protected. Change schema.prisma and create a new migration.');
+  }
+  if (tool !== 'Read' && /\.github\/workflows\//.test(path)) {
+    block('CI workflows are protected. Ask the user to change CI.');
+  }
+}
+
+function isTrackedByGit(file) {
+  if (!existsSync(file)) return false;
+  try {
+    execFileSync('git', ['ls-files', '--error-unmatch', file], {
+      cwd: dirname(file),
+      stdio: 'ignore',
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 

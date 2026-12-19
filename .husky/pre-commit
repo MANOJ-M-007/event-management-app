@@ -1,0 +1,11 @@
+# Guardrail 1: block committing any .env file (only .env.example is allowed).
+if git diff --cached --name-only | grep -E '(^|/)\.env(\..+)?$' | grep -v '\.env\.example$'; then
+  echo "Blocked: .env files must never be committed. Use .env.example with placeholder values."
+  exit 1
+fi
+
+# Guardrail 2: lint, format and scan staged files for secrets.
+npx lint-staged
+
+# Guardrail 3: the whole project must type-check.
+npm run typecheck

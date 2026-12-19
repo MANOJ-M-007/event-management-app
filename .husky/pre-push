@@ -1,0 +1,2 @@
+# Guardrail: never push code with failing tests.
+npm run test

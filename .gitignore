@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# Environment files: never commit real secrets. Only .env.example is tracked.
+.env
+.env.*
+!.env.example
+
+# Local Claude Code settings (personal)
+.claude/settings.local.json

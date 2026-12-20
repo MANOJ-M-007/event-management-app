@@ -4,7 +4,7 @@ Organizers create, edit and cancel events and see who registered. Attendees brow
 events, register and cancel. Roles, ownership and capacity are enforced by the backend and the
 database, and the race for the last place is tested.
 
-**Demo video:** _link to be added_
+**Demo video:** [Watch the walkthrough on Google Drive](https://drive.google.com/file/d/1b5t0J0iooOlKeH0dLofvkWyYTTrVZ1po/view?usp=sharing)
 
 - [Tech stack](#tech-stack)
 - [Setup](#setup)
